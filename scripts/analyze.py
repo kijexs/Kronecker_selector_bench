@@ -13,6 +13,11 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
+if __package__:
+    from .legacy_plots import plot_legacy
+else:
+    from legacy_plots import plot_legacy
+
 KEY = ["graph", "iteration", "jit", "variant"]
 METRICS = ["time_total_s", "time_kron_s", "time_select_s", "peak_rss_kib", "peak_extra_kib"]
 COLORS = {"baseline": "#3565a4", "optimized": "#d46a22"}
@@ -148,57 +153,7 @@ def plot(data, summary, comparisons, root):
         fig.savefig(histogram_dir / f"{graph}_{iteration}.png", dpi=140)
         plt.close(fig)
 
-    for (graph, jit), group in summary.groupby(["graph", "jit"]):
-        fig, axes = plt.subplots(2, 1, figsize=(9, 7), sharex=True)
-        for variant, samples in group.groupby("variant"):
-            samples = samples.sort_values("iteration")
-            axes[0].errorbar(samples.iteration, samples.time_total_s_mean * 1000,
-                             yerr=samples.time_total_s_ci95_half.fillna(0) * 1000,
-                             color=COLORS[variant], label=variant, marker="o", capsize=3)
-            axes[1].plot(samples.iteration, samples.peak_rss_kib_mean / 1024,
-                         color=COLORS[variant], label=variant, marker="o")
-        axes[0].set_ylabel("Mean total time (ms)")
-        axes[1].set_ylabel("Mean peak RSS (MiB)")
-        axes[1].set_xlabel("Matrix iteration")
-        for ax in axes:
-            ax.legend()
-            ax.grid(alpha=0.25)
-        fig.suptitle(f"{graph}, JIT {jit} (time: 95% t-interval)")
-        fig.tight_layout()
-        fig.savefig(dest / f"{graph}_jit_{jit}.png", dpi=160)
-        plt.close(fig)
-    if not comparisons.empty:
-        for jit, group in comparisons.groupby("jit"):
-            fig, axes = plt.subplots(2, 1, figsize=(9, 7), sharex=True)
-            for graph, samples in group.groupby("graph"):
-                samples = samples.sort_values("iteration")
-                axes[0].plot(samples.iteration, samples.speedup, label=graph, marker="o")
-                axes[1].plot(samples.iteration, samples.peak_rss_reduction_pct, label=graph, marker="o")
-            axes[0].axhline(1, color="gray", linestyle="--")
-            axes[1].axhline(0, color="gray", linestyle="--")
-            axes[0].set_ylabel("Speedup (baseline / optimized)")
-            axes[1].set_ylabel("Peak RSS reduction (%)")
-            axes[1].set_xlabel("Matrix iteration")
-            axes[0].legend(ncol=2)
-            fig.suptitle(f"Optimization comparison, JIT {jit}")
-            fig.tight_layout()
-            fig.savefig(dest / f"comparison_jit_{jit}.png", dpi=160)
-            plt.close(fig)
-            fig, axes = plt.subplots(1, 2, figsize=(11, 4))
-            for graph, samples in group.groupby("graph"):
-                positive = samples[samples.candidate_pairs > 0]
-                axes[0].scatter(positive.candidate_pairs, positive.speedup, label=graph)
-                axes[1].scatter(samples.retained_fraction * 100, samples.peak_rss_reduction_pct, label=graph)
-            axes[0].set_xscale("log")
-            axes[0].axhline(1, color="gray", linestyle="--")
-            axes[0].set(xlabel="Candidate pairs (nnz(A) × nnz(B))", ylabel="Speedup")
-            axes[1].axhline(0, color="gray", linestyle="--")
-            axes[1].set(xlabel="Retained elements (%)", ylabel="Peak RSS reduction (%)")
-            axes[0].legend()
-            fig.suptitle(f"Input size and filtering selectivity, JIT {jit}")
-            fig.tight_layout()
-            fig.savefig(dest / f"scatter_jit_{jit}.png", dpi=160)
-            plt.close(fig)
+    plot_legacy(summary, comparisons, root)
 
 
 def main():
