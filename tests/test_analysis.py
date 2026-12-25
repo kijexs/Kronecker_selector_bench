@@ -7,6 +7,7 @@ import pandas as pd
 
 from scripts.analyze import compare, describe, normality
 from scripts.run_cases import discover
+from scripts.legacy_plots import legacy_frames
 
 
 class TestDiscovery(unittest.TestCase):
@@ -42,6 +43,32 @@ class TestStatistics(unittest.TestCase):
         self.assertEqual(values.peak_rss_reduction_pct, 75)
         self.assertEqual(values.candidate_pairs, 6)
         self.assertTrue(compare(data, [dict(graph="sample", iteration=1, reason="nnz mismatch")]).empty)
+
+
+    def test_legacy_frames_separate_jit_and_use_only_paired_cases(self):
+        rows = []
+        for jit, time in (("on", 2.0), ("off", 20.0)):
+            for variant in ("baseline", "optimized"):
+                baseline = variant == "baseline"
+                rows.append(dict(graph="avrora", iteration=1, jit=jit,
+                                 variant=variant, nnz=5,
+                                 time_kron_s_mean=time,
+                                 time_select_s_mean=time / 2 if baseline else 0,
+                                 time_total_s_mean=time * 1.5 if baseline else time,
+                                 peak_rss_kib_mean=100 if baseline else 50))
+        rows.append(dict(rows[0], iteration=2))
+        summary = pd.DataFrame(rows)
+        pairs = pd.DataFrame([dict(graph="avrora", iteration=1, jit=jit)
+                              for jit in ("on", "off")])
+        frames = dict(legacy_frames(summary, pairs))
+        self.assertEqual(len(frames["on"]), 2)
+        self.assertEqual(len(frames["off"]), 2)
+        for jit, time in (("on", 2.0), ("off", 20.0)):
+            df = frames[jit].set_index("version")
+            self.assertEqual(df.loc["normal", "time_total"], time * 1.5)
+            self.assertEqual(df.loc["optimized", "time_opt"], time)
+            self.assertEqual(df.loc["normal", "hwm"], 100)
+            self.assertTrue(np.isnan(df.loc["optimized", "time_sel"]))
 
 
 if __name__ == "__main__":
