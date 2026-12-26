@@ -135,7 +135,7 @@ int run_benchmark(int argc, char **argv, kron_function compute, bool separate_se
     unsigned warmups, runs, threads;
     if (argc != 9 || !parse_count(argv[4], &warmups) ||
         !parse_count(argv[5], &runs) || !runs ||
-        !parse_count(argv[6], &threads) || !threads ||
+        !parse_count(argv[6], &threads) ||
         (strcmp(argv[7], "on") && strcmp(argv[7], "off"))) {
         fprintf(stderr, "Usage: %s RSA.csv GRAPH.csv TYPES.txt WARMUPS RUNS THREADS on|off OUT.csv\n", argv[0]);
         return EXIT_FAILURE;
@@ -155,7 +155,9 @@ int run_benchmark(int argc, char **argv, kron_function compute, bool separate_se
     CHECK(GrB_init(GrB_NONBLOCKING));
     initialized = true;
     CHECK(GxB_Global_Option_set_INT32(GxB_JIT_C_CONTROL, jit ? GxB_JIT_ON : GxB_JIT_OFF));
-    CHECK(GxB_Global_Option_set_INT32(GxB_GLOBAL_NTHREADS, (int32_t) threads));
+    if (threads > 0) {
+        CHECK(GxB_Global_Option_set_INT32(GxB_GLOBAL_NTHREADS, (int32_t) threads));
+    }
     // Burble is intentionally disabled during measurements.
     if (!read_matrix(&A, argv[1], rsa_size) || !read_matrix(&B, argv[2], graph_size)) goto cleanup;
     CHECK(GrB_Scalar_new(&zero, GrB_BOOL));

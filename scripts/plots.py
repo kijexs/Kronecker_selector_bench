@@ -1,9 +1,3 @@
-"""Original course-project visualizations from the supplied analyze_bench.py.
-
-The old HWM scale (KiB / 1e6, approximately GB) is preserved so the
-new plots are comparable with the previous report.
-Only complete, matching baseline/optimized pairs are passed to these plots.
-"""
 import numpy as np
 import pandas as pd
 import matplotlib
@@ -22,6 +16,7 @@ COLORS = {
 METRIC_COLORS = {"normal": "#2171b5", "optimized": "#e6550d"}
 
 GRAPHS = DEFAULT_GRAPHS.copy()
+MODE = ""
 
 def filter_graphs(df):
     return df[df["graph"].isin(GRAPHS)].copy()
@@ -101,7 +96,8 @@ def plot_by_graph(df, output_path):
         ax_mem.tick_params(axis="x", rotation=45)
         ax_mem.grid(axis="y", alpha=0.3)
 
-    plt.tight_layout()
+    fig.suptitle(MODE)
+    plt.tight_layout(rect=(0, 0, 1, 0.96))
     fig.savefig(output_path, dpi=150, bbox_inches="tight")
     plt.close()
     print(f"Saved: {output_path}")
@@ -177,7 +173,8 @@ def plot_scatter(df, output_path):
     ax_mem.grid(alpha=0.3)
     ax_mem.set_xscale("log")
 
-    plt.tight_layout()
+    fig.suptitle(MODE)
+    plt.tight_layout(rect=(0, 0, 1, 0.96))
     fig.savefig(output_path, dpi=150, bbox_inches="tight")
     plt.close()
     print(f"Saved: {output_path}")
@@ -246,7 +243,8 @@ def plot_ratios(df, output_path):
     ax_mem.grid(axis="y", alpha=0.3)
     ax_mem.legend()
 
-    plt.tight_layout()
+    fig.suptitle(MODE)
+    plt.tight_layout(rect=(0, 0, 1, 0.96))
     fig.savefig(output_path, dpi=150, bbox_inches="tight")
     plt.close()
     print(f"Saved: {output_path}")
@@ -264,7 +262,6 @@ def plot_breakdown(df, output_path):
         .reset_index()
     )
 
-    grouped = grouped.set_index("graph").reindex(GRAPHS).reset_index()
     n_graphs = len(GRAPHS)
     fig, axes = plt.subplots(1, 2, figsize=(16, 6))
 
@@ -296,7 +293,7 @@ def plot_breakdown(df, output_path):
         x + width / 2,
         grouped["sel_mean"],
         width,
-        label="Select (GrB_VALUENE_BOOL)",
+        label="Select (GxB_NONZERO)",
         color=METRIC_COLORS["optimized"],
         alpha=0.8,
     )
@@ -307,7 +304,8 @@ def plot_breakdown(df, output_path):
     ax_bar.legend()
     ax_bar.grid(axis="y", alpha=0.3)
 
-    plt.tight_layout()
+    fig.suptitle(MODE)
+    plt.tight_layout(rect=(0, 0, 1, 0.96))
     fig.savefig(output_path, dpi=150, bbox_inches="tight")
     plt.close()
     print(f"Saved: {output_path}")
@@ -336,7 +334,6 @@ def plot_summary(df, output_path):
         .reset_index(),
         on="graph",
     )
-    summary = summary.set_index("graph").reindex(GRAPHS).reset_index()
     summary["speedup"] = summary["time_mean"] / summary["time_opt_mean"]
     summary["mem_reduction"] = summary["hwm_mean"] / summary["hwm_opt_mean"]
 
@@ -351,7 +348,7 @@ def plot_summary(df, output_path):
         x - width / 2,
         summary["time_mean"],
         width,
-        yerr=summary["time_std"].fillna(0),
+        yerr=summary["time_std"],
         label="Обычная",
         color=METRIC_COLORS["normal"],
         alpha=0.8,
@@ -361,7 +358,7 @@ def plot_summary(df, output_path):
         x + width / 2,
         summary["time_opt_mean"],
         width,
-        yerr=summary["time_opt_std"].fillna(0),
+        yerr=summary["time_opt_std"],
         label="Оптимизированная",
         color=METRIC_COLORS["optimized"],
         alpha=0.8,
@@ -433,7 +430,8 @@ def plot_summary(df, output_path):
     table.scale(1.2, 1.8)
     ax_table.set_title("Сводная статистика", pad=20)
 
-    plt.tight_layout()
+    fig.suptitle(MODE)
+    plt.tight_layout(rect=(0, 0, 1, 0.96))
     fig.savefig(output_path, dpi=150, bbox_inches="tight")
     plt.close()
     print(f"Saved: {output_path}")
@@ -467,21 +465,44 @@ def legacy_frames(summary, comparisons):
 
 def plot_legacy(summary, comparisons, root):
     """Generate the five original plots for each completed JIT mode."""
-    global GRAPHS
+    global GRAPHS, MODE
     for jit, df in legacy_frames(summary, comparisons):
+        MODE = "JIT" if jit == "on" else "Generic"
         present = set(df["graph"])
         GRAPHS = [g for g in DEFAULT_GRAPHS if g in present]
         GRAPHS += sorted(present - set(GRAPHS))
         for i, graph in enumerate(GRAPHS):
             COLORS.setdefault(graph, matplotlib.colors.to_hex(plt.get_cmap("tab10")(i % 10)))
-        dest = root / "plots" / f"jit_{jit}"
+        dest = root / "plots" / ("jit" if jit == "on" else "generic")
         dest.mkdir(parents=True, exist_ok=True)
         for plotter, name in (
-            (plot_by_graph, "01_by_graph.png"),
-            (plot_scatter, "02_scatter.png"),
-            (plot_ratios, "03_ratios.png"),
-            (plot_breakdown, "04_breakdown.png"),
-            (plot_summary, "05_summary.png"),
+            (plot_by_graph, "01_by_graph.pdf"),
+            (plot_scatter, "02_scatter.pdf"),
+            (plot_ratios, "03_ratios.pdf"),
+            (plot_breakdown, "04_breakdown.pdf"),
+            (plot_summary, "05_summary.pdf"),
         ):
             plotter(df, dest / name)
     GRAPHS = DEFAULT_GRAPHS.copy()
+
+
+def plot_jit(summary, root):
+    if set(summary.jit) != {"on", "off"}:
+        return
+    paired = summary.pivot(index=["graph", "iteration", "variant"], columns="jit", values="time_total_s_mean").dropna()
+    paired["speedup"] = paired["off"] / paired["on"]
+    fig, axes = plt.subplots(1, 2, figsize=(14, 5), sharey=True)
+    for ax, variant, title in zip(axes, ("baseline", "optimized"), ("Кронекер + Select", "Кронекер с селектором")):
+        frame = paired.xs(variant, level="variant").reset_index()
+        graphs = [g for g in DEFAULT_GRAPHS if g in set(frame.graph)]
+        for i, graph in enumerate(graphs):
+            ax.boxplot([frame.loc[frame.graph == graph, "speedup"]], positions=[i], widths=.6,
+                       patch_artist=True, boxprops=dict(facecolor=COLORS[graph], alpha=.7), medianprops=dict(color="black"))
+        ax.set_xticks(range(len(graphs)), graphs, rotation=15)
+        ax.axhline(1, color="red", linestyle="--")
+        ax.set_title(title)
+        ax.set_ylabel("Ускорение JIT (JIT off / JIT on)")
+        ax.grid(axis="y", alpha=.3)
+    fig.tight_layout()
+    fig.savefig(root / "plots" / "06_jit_comparison.pdf", bbox_inches="tight")
+    plt.close(fig)

@@ -1,0 +1,8 @@
+baseline_revision=1fd54756ca57cae44e8cf91137ba5107824e8e7b
+optimized_revision=e6b7169bedd110b9f47825981524b707a9ca2c00
+benchmark_revision=1f8b59948b4836bfb188dfe4e501c7f831caeee3
+warmups=2
+runs=40
+threads=0
+jit_modes=on off
+architecture=x86_64
