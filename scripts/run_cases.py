@@ -2,16 +2,13 @@
 """Discover inputs and run one GraphBLAS revision; each case is a separate process."""
 import argparse
 import csv
-import os
 from pathlib import Path
 import re
-import signal
 import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 CASE_FIELDS = ("graph", "iteration", "rsa", "matrix", "metadata")
-STATUS_FIELDS = ("variant", "jit", "graph", "iteration", "status", "returncode", "raw_file")
 
 
 def discover(data, graphs):
@@ -51,54 +48,22 @@ def prepare(args):
 def run(args):
     with (args.run_dir / "cases.csv").open(newline="") as f:
         cases = list(csv.DictReader(f))
-    status_path = args.run_dir / "status.csv"
-    new = not status_path.exists()
     failed = False
-    with status_path.open("a", newline="") as status_file:
-        writer = csv.DictWriter(status_file, fieldnames=STATUS_FIELDS)
-        if new:
-            writer.writeheader()
-        for jit in args.jit_modes.split():
-            for case in cases:
-                stem = f"{case['graph']}_{case['iteration']}"
-                relative = Path("raw") / args.variant / jit / f"{stem}.csv"
-                output = args.run_dir / relative
-                log = args.run_dir / "logs" / args.variant / jit / f"{stem}.log"
-                output.parent.mkdir(parents=True, exist_ok=True)
-                log.parent.mkdir(parents=True, exist_ok=True)
-                print(f"{args.variant} / JIT {jit} / {stem}", flush=True)
-                command = [str(args.binary.resolve()), case["rsa"], case["matrix"],
-                           case["metadata"], str(args.warmups), str(args.runs),
-                           str(args.threads), jit, str(output.resolve())]
-                with log.open("w") as f:
-                    p = subprocess.Popen(command, stdout=f, stderr=subprocess.STDOUT,
-                                         start_new_session=True)
-                    try:
-                        code = p.wait(timeout=args.timeout or None)
-                        status = "ok" if code == 0 else "failed"
-                    except subprocess.TimeoutExpired:
-                        os.killpg(p.pid, signal.SIGKILL)
-                        code = p.wait()
-                        status = "timeout"
-                    except BaseException:
-                        os.killpg(p.pid, signal.SIGKILL)
-                        p.wait()
-                        raise
-                if status == "ok":
-                    try:
-                        with output.open(newline="") as f:
-                            rows = list(csv.DictReader(f))
-                        if len(rows) != args.runs or [int(r["run"]) for r in rows] != list(range(args.runs)):
-                            status = "incomplete"
-                    except (OSError, ValueError, KeyError):
-                        status = "incomplete"
-                writer.writerow(dict(variant=args.variant, jit=jit, graph=case["graph"],
-                                     iteration=case["iteration"], status=status, returncode=code,
-                                     raw_file=relative.as_posix()))
-                status_file.flush()
-                if status != "ok":
-                    failed = True
-                    print(f"  {status}: see {log}", file=sys.stderr, flush=True)
+    for jit in args.jit_modes.split():
+        for case in cases:
+            stem = f"{case['graph']}_{case['iteration']}"
+            output = args.run_dir / "raw" / args.variant / jit / f"{stem}.csv"
+            output.parent.mkdir(parents=True, exist_ok=True)
+            print(f"{args.variant} / JIT {jit} / {stem}", flush=True)
+            command = [str(args.binary.resolve()), case["rsa"], case["matrix"],
+                       case["metadata"], str(args.warmups), str(args.runs),
+                       str(args.threads), jit, str(output.resolve())]
+            try:
+                subprocess.run(command, check=True)
+            except subprocess.CalledProcessError as e:
+                output.unlink(missing_ok=True)
+                print(f"{stem}: {e}", file=sys.stderr)
+                failed = True
     return int(failed)
 
 
@@ -116,7 +81,6 @@ def main():
     p.add_argument("--warmups", type=int, required=True)
     p.add_argument("--runs", type=int, required=True)
     p.add_argument("--threads", type=int, required=True)
-    p.add_argument("--timeout", type=int, required=True)
     p.add_argument("--jit-modes", required=True)
     args = parser.parse_args()
     try:

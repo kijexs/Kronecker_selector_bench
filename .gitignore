@@ -1,8 +1,7 @@
 /build/
 /.venv/
+/.vscode/
 /kron_mat/
 __pycache__/
-*.pyc
 /results/*.tar.gz
-/results/*/logs/
-/results/*/plots/
+/*.tar.gz
