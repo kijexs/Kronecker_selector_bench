@@ -27,12 +27,15 @@ def main():
     summary = grouped[['nnz', 'time_total_s', 'time_kron_s', 'time_select_s', 'peak_rss_kib']].mean().add_suffix('_mean').reset_index().rename(columns={'nnz_mean':'nnz'})
     summary['time_total_s_std'] = grouped.time_total_s.std().to_numpy()
     summary['cv_pct'] = ( 100 * summary['time_total_s_std'] / summary['time_total_s_mean'])
+    summary['peak_rss_kib_std'] = (grouped.peak_rss_kib.std().to_numpy())
+    summary['peak_rss_cv_pct'] = (100 * summary['peak_rss_kib_std'] / summary['peak_rss_kib_mean'])
     print(summary[['graph', 'iteration', 'variant', 'jit', 'time_total_s_mean', 'time_total_s_std', 'cv_pct']].to_string(index=False))
     pairs = summary.groupby(['graph','iteration','jit']).filter(lambda g: set(g.variant) == {'baseline','optimized'})
     if len(pairs) != len(summary):
         raise ValueError('Missing baseline or optimized series')
     if (summary.groupby(['graph','iteration']).nnz.nunique() != 1).any():
         raise ValueError('Result nnz mismatch')
+    summary.to_csv(root / 'summary.csv', index=False)
     plot_legacy(summary, pairs[['graph','iteration','jit']].drop_duplicates(), root)
     plot_jit(summary, root)
 
